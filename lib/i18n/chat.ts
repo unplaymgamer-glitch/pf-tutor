@@ -147,6 +147,8 @@ export const CHAT: Record<string, Entry> = {
   "l.predict": { en: "Predict", roman: "Andaza", ur: "اندازہ" },
   "l.definition": { en: "Definition", roman: "Definition", ur: "تعریف" },
   "l.syntax": { en: "Syntax", roman: "Syntax", ur: "سنٹیکس" },
+  "l.lineByLine": { en: "Line by line explanation", roman: "Line by line samjhein", ur: "ہر لائن کی وضاحت" },
+  "l.moreQs": { en: "Show {n} more questions", roman: "Aur {n} sawal dikhayein", ur: "مزید {n} سوال دکھائیں" },
   "l.examples": { en: "Examples", roman: "Misalein", ur: "مثالیں" },
   "l.table": { en: "Table", roman: "Table", ur: "ٹیبل" },
   "l.mistakes": { en: "Mistakes", roman: "Ghaltiyan", ur: "غلطیاں" },

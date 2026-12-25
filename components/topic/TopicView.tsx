@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo } from "react";
+import { useEffect, useState } from "react";
 import type { Topic } from "@/lib/content-schema";
 import { CHAPTERS, WEEK_HUES, WEEK_ICONS } from "@/lib/course";
 import { lessonMeta, mistakesAtAGlance } from "@/lib/lesson-meta";
@@ -27,15 +27,28 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "all", label: "l.vAll" },
 ];
 
-function Section({ id, title, children, tone }: { id: string; title: string; children: React.ReactNode; tone?: string }) {
+function Section({ id, title, children, tone, closed }: { id: string; title: string; children: React.ReactNode; tone?: string; closed?: boolean }) {
   return (
     <section id={id} className="scroll-mt-48">
-      <details open className={`box ${tone ?? ""}`}>
+      <details open={!closed} className={`box ${tone ?? ""}`}>
         <summary className="cursor-pointer min-h-11 flex items-center"><h2 className="text-lg font-semibold"><Txt>{title}</Txt></h2></summary>
         <div className="mt-2 grid gap-3">{children}</div>
       </details>
     </section>
   );
+}
+
+/** A link to a closed section (contents list, quiz feedback, shared URL) opens it. */
+function useOpenLinkedSection() {
+  useEffect(() => {
+    const open = (hash: string) => { const d = hash.length > 1 ? document.getElementById(hash.slice(1))?.querySelector(":scope > details") : null; if (d) (d as HTMLDetailsElement).open = true; };
+    const onClick = (e: MouseEvent) => open((e.target as Element).closest?.('a[href^="#"]')?.getAttribute("href") ?? "");
+    const onHash = () => open(location.hash);
+    onHash();
+    document.addEventListener("click", onClick);
+    window.addEventListener("hashchange", onHash);
+    return () => { document.removeEventListener("click", onClick); window.removeEventListener("hashchange", onHash); };
+  }, []);
 }
 
 export type RelatedLesson = { title: string; href: string };
@@ -50,9 +63,13 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
   useEffect(() => { dispatch({ type: "visit", key, week: topic.week, slug: topic.slug, title: topic.title }); }, [key, topic.week, topic.slug, topic.title, dispatch]);
   useEffect(() => { trackView(topic.week, topic.slug); }, [topic.week, topic.slug]);
 
+  useOpenLinkedSection();
+  // One worked example is on screen at a time, so each one appears once on the page.
+  const [example, setExample] = useState(0);
+  const work = topic.worked[Math.min(example, topic.worked.length - 1)];
   const pick = (v: View) => update((p) => ({ ...p, view: v }));
   const samples = topic.worked.map((w) => w.sample);
-  const meta = useMemo(() => lessonMeta(topic), [topic]);
+  const meta = lessonMeta(topic);
   const chapter = CHAPTERS.find((c) => c.week === topic.week);
   const hue = WEEK_HUES[topic.week - 1], icon = WEEK_ICONS[topic.week - 1];
   // Predict-the-output uses a real, runnable (non-graphics) example, preferring the middle level.
@@ -60,49 +77,54 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
   const answered = (qs: Topic["practice"]) => qs.filter((q) => progress.topics[key]?.answered?.[q.id]).length;
 
   const sections: [string, string][] = [
-    ["top", t("l.overview")], ["learn", t("l.seeIt")], ["warmup", t("l.warmup")], ...(predict ? [["predict", t("l.predict")] as [string, string]] : []), ["definition", t("l.definition")], ["syntax", t("l.syntax")], ["examples", t("l.examples")],
+    ["top", t("l.overview")], ["learn", t("l.seeIt")], ["warmup", t("l.warmup")], ...(predict ? [["predict", t("l.predict")] as [string, string]] : []), ["definition", t("l.definition")], ["syntax", t("l.syntax")],
     ...(topic.variations.length ? [["variations", t("l.table")] as [string, string]] : []), ...(topic.mistakes.length ? [["mistakes", t("l.mistakes")] as [string, string]] : []),
     ...(topic.examTips.length ? [["exam", t("l.examTips")] as [string, string]] : []), ["roman", t("l.roman")], ["practice", t("l.practice")], ["quiz", t("l.quiz")],
   ];
   const active = useActiveSection(sections.map(([id]) => id));
 
-  const visualPanel = (
-    <div className="grid gap-6">
-      {topic.visuals.filter((v) => v.kind !== "trace").map((v, i) => <VisualRenderer key={i} visual={v} samples={samples} />)}
-      {topic.worked.filter((w) => w.sample.trace).map((w) => (
-        <div key={w.sample.id}><h3 className="mb-2 font-semibold">Step through: {w.sample.title}</h3><SafeBoundary what="animation"><StepTracer sample={w.sample} /></SafeBoundary></div>
-      ))}
-      {!topic.visuals.length && !samples.some((s) => s.trace) && <p className="box">An animation for this topic is coming soon. Use the Code or Algorithm view meanwhile.</p>}
-    </div>
-  );
-  const codePanel = (
-    <div className="grid gap-6">
-      {topic.worked.map((w) => (
-        <div key={w.sample.id} className="grid gap-2">
-          <h3 className="font-semibold">{w.sample.title}</h3>
-          <CodeBlock code={w.sample.code} label={w.sample.title} tryIt={w.sample.graphics ? undefined : { stdin: w.sample.stdin }} />
-          <div><div className="text-sm text-muted">Verified output (checked by compiling and running this exact code)</div>
-            <pre tabIndex={0} className="code" dir="ltr">{w.sample.expectedOutput || " "}</pre></div>
-          {w.sample.stdin && <p className="text-sm text-muted">Program input used: <code dir="ltr">{w.sample.stdin.trim().replace(/\n/g, " ⏎ ")}</code></p>}
-          {w.sample.explanation.length > 0 && (
-            <ol className="grid gap-1 ps-5">{w.sample.explanation.map((e, k) => <li key={k}><strong>Line {e.line}:</strong> {e.text}</li>)}</ol>
-          )}
+  const levelName = (level: Topic["worked"][number]["level"]) => t(level === "basic" ? "l.basic" : level === "intermediate" ? "l.intermediate" : "l.examStyle");
+  const picker = work && (
+    <div className="grid gap-2">
+      {topic.worked.length > 1 && (
+        <div role="group" aria-label={t("l.sExamples")} className="flex flex-wrap gap-2">
+          {topic.worked.map((w, i) => <button key={w.sample.id} aria-pressed={w === work} className={`btn ${w === work ? "btn-primary" : ""}`} onClick={() => setExample(i)}><Txt>{levelName(w.level)}</Txt></button>)}
         </div>
-      ))}
+      )}
+      <p className="font-semibold">{work.problem}</p>
     </div>
   );
-  const algoPanel = (
-    <div className="grid gap-6">
-      {topic.worked.map((w) => (
-        <div key={w.sample.id} className="grid gap-2">
-          <h3 className="font-semibold">{w.problem}</h3>
-          <ol className="list-decimal ps-6">{w.pseudocode.map((s, k) => <li key={k}><code dir="ltr">{s}</code></li>)}</ol>
-          {view !== "visualize" && w.flowchartMermaid && <Flowchart chart={w.flowchartMermaid} description={w.pseudocode.join(", then ")} />}
-        </div>
-      ))}
+  const output = work && <div><div className="text-sm text-muted">Verified output (checked by compiling and running this exact code)</div>
+    <pre tabIndex={0} role="group" aria-label={t("l.outputLabel")} className="code" dir="ltr">{work.sample.expectedOutput || " "}</pre></div>;
+  const codeBody = work && (
+    <div key={work.sample.id} className="grid gap-2">
+      <h3 className="font-semibold">{work.sample.title}</h3>
+      <CodeBlock code={work.sample.code} label={work.sample.title} tryIt={work.sample.graphics ? undefined : { stdin: work.sample.stdin }} />
+      {output}
+      {work.sample.stdin && <p className="text-sm text-muted">Program input used: <code dir="ltr">{work.sample.stdin.trim().replace(/\n/g, " ⏎ ")}</code></p>}
+      {work.sample.explanation.length > 0 && (
+        <details>
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary"><Txt>{t("l.lineByLine")}</Txt></summary>
+          <ol className="grid gap-1 ps-5">{work.sample.explanation.map((e, k) => <li key={k}><strong>Line {e.line}:</strong> {e.text}</li>)}</ol>
+        </details>
+      )}
     </div>
   );
-
+  const algoBody = work && (
+    <div key={work.sample.id} className="grid gap-2">
+      <ol className="list-decimal ps-6">{work.pseudocode.map((s, k) => <li key={k}><code dir="ltr">{s}</code></li>)}</ol>
+      {work.flowchartMermaid && <Flowchart chart={work.flowchartMermaid} description={work.pseudocode.join(", then ")} />}
+    </div>
+  );
+  const concepts = topic.visuals.filter((v) => v.kind !== "trace");
+  const trace = work?.sample.trace && (
+    <div key={work.sample.id}><h3 className="mb-2 font-semibold">Step through: {work.sample.title}</h3><SafeBoundary what="animation"><StepTracer sample={work.sample} /></SafeBoundary></div>
+  );
+  const vizBody = (
+    <>
+      {concepts.map((v, i) => <VisualRenderer key={i} visual={v} samples={samples} />)}
+    </>
+  );
   const glance = mistakesAtAGlance(topic);
   const relatedBox = related.length > 0 && (
     <div className="grid gap-1"><h2 className="text-sm font-semibold text-muted"><Txt>{t("l.related")}</Txt></h2>
@@ -148,13 +170,18 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
             ))}
           </div>
           {view === "all" ? (
-            <div className="grid gap-6 lg:grid-cols-3">
-              <div><h3 className="mb-2 font-semibold">👁 Visualize</h3>{visualPanel}</div>
-              <div><h3 className="mb-2 font-semibold">💻 Code</h3>{codePanel}</div>
-              <div><h3 className="mb-2 font-semibold">🧠 Algorithm</h3>{algoPanel}</div>
+            <div className="grid gap-4">
+              {picker}
+              <div className="grid gap-6 lg:grid-cols-3">
+                <div className="grid content-start gap-4"><h3 className="font-semibold">👁 Visualize</h3>{vizBody}{trace}</div>
+                <div className="grid content-start gap-2"><h3 className="font-semibold">💻 Code</h3>{codeBody}</div>
+                <div className="grid content-start gap-2"><h3 className="font-semibold">🧠 Algorithm</h3>{algoBody}</div>
+              </div>
             </div>
           ) : (
-            <div role="tabpanel">{view === "visualize" ? visualPanel : view === "code" ? codePanel : algoPanel}</div>
+            <div role="tabpanel" className="grid min-w-0 gap-4">
+              {view === "visualize" ? <>{vizBody}{picker}{trace || (!concepts.length && codeBody)}</> : <>{picker}{view === "code" ? codeBody : algoBody}</>}
+            </div>
           )}
           <div className="mt-1"><h3 className="mb-1 text-sm font-semibold text-muted">How it works</h3><ShowMore text={topic.howItWorks} /></div>
         </section>
@@ -175,25 +202,14 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
         </section>
 
         {/* 3. Predict the output */}
-        {predict && <Section id="predict" title={t("l.sPredict")} tone="box-try"><PredictCard sample={predict} /></Section>}
+        {predict && <Section id="predict" title={t("l.sPredict")} tone="box-try" closed><PredictCard sample={predict} /></Section>}
 
         {/* 4. Definition in a few short lines, then the syntax card */}
         <Section id="definition" title={t("l.sDefinition")} tone="box-definition"><ShowMore text={topic.definition} /></Section>
         <Section id="syntax" title={t("l.sSyntax")}><CodeBlock code={topic.syntax} label="syntax" /></Section>
 
-        <Section id="examples" title={t("l.sExamples")}>
-          {topic.worked.map((w) => (
-            <div key={w.sample.id} className="grid gap-2">
-              <h3 className="font-semibold"><span className="rounded bg-surface2 px-2 py-0.5 text-sm"><Txt>{t(w.level === "basic" ? "l.basic" : w.level === "intermediate" ? "l.intermediate" : "l.examStyle")}</Txt></span> {w.problem}</h3>
-              <p className="text-sm text-muted"><Txt>{t("l.steps", { s: w.pseudocode.join(" → ") })}</Txt></p>
-              <CodeBlock code={w.sample.code} label={w.sample.title} tryIt={w.sample.graphics ? undefined : { stdin: w.sample.stdin }} />
-              <pre tabIndex={0} role="group" className="code" dir="ltr" aria-label={t("l.outputLabel")}>{w.sample.expectedOutput || " "}</pre>
-            </div>
-          ))}
-        </Section>
-
         {topic.variations.length > 0 && (
-          <Section id="variations" title={t("l.sVariations")}>
+          <Section id="variations" title={t("l.sVariations")} closed>
             <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table: ways and when to use them">
               <table className="w-full border-collapse text-start">
                 <thead><tr><th className="border border-border p-2 text-start">Form</th><th className="border border-border p-2 text-start">When to use</th><th className="border border-border p-2 text-start">Example</th></tr></thead>
@@ -204,7 +220,7 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
         )}
 
         {topic.mistakes.length > 0 && (
-          <Section id="mistakes" title={t("l.sMistakes")} tone="box-mistake">
+          <Section id="mistakes" title={t("l.sMistakes")} tone="box-mistake" closed>
             {topic.mistakes.map((m, i) => (
               <div key={i} className="grid gap-1">
                 <p><strong className="text-error">✗ Wrong:</strong> <code dir="ltr">{m.wrong}</code></p>
@@ -216,12 +232,12 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
         )}
 
         {topic.examTips.length > 0 && (
-          <Section id="exam" title={t("l.sExam")} tone="box-exam"><ul className="list-disc ps-6">{topic.examTips.map((t, i) => <li key={i}>{t}</li>)}</ul></Section>
+          <Section id="exam" title={t("l.sExam")} tone="box-exam" closed><ul className="list-disc ps-6">{topic.examTips.map((t, i) => <li key={i}>{t}</li>)}</ul></Section>
         )}
 
-        <Section id="roman" title={t("l.sRoman")} tone="box-roman"><ul className="list-disc ps-6">{topic.romanSummary.map((t, i) => <li key={i} lang="ur-Latn">{t}</li>)}</ul></Section>
+        <Section id="roman" title={t("l.sRoman")} tone="box-roman" closed><ul className="list-disc ps-6">{topic.romanSummary.map((t, i) => <li key={i} lang="ur-Latn">{t}</li>)}</ul></Section>
 
-        {/* Practice and quiz are open: they are the point of the lesson */}
+        {/* Practice is open (it is the point of the lesson); the quiz opens when the student is ready */}
         <Section id="practice" title={t("l.sPractice")}>
           <div className="flex flex-wrap items-center gap-3 text-sm" aria-label="Practice progress">
             <div className="h-2 min-w-32 flex-1 overflow-hidden rounded-full" style={{ background: "var(--surface-2)" }} aria-hidden><div className="h-full rounded-full" style={{ width: `${topic.practice.length ? (answered(topic.practice) / topic.practice.length) * 100 : 0}%`, background: "linear-gradient(90deg, var(--grad-a), var(--grad-b))", transition: "width .3s" }} /></div>
@@ -229,7 +245,7 @@ export function TopicView({ topic, weekTopics, nextHref, related = [] }: { topic
           </div>
           <PracticeList questions={topic.practice} k={key} />
         </Section>
-        <Section id="quiz" title={t("l.sQuiz")}>
+        <Section id="quiz" title={t("l.sQuiz")} closed>
           <MiniQuiz questions={topic.quiz} k={key} weekTopics={weekTopics} nextHref={nextHref} />
         </Section>
 

@@ -3,6 +3,8 @@ import { test, expect, type Page } from "@playwright/test";
 // "Write the code" questions are checked by running the student's program against the question's test cases.
 async function openTask(page: Page, path: string, prompt: string) {
   await page.goto(path, { waitUntil: "networkidle" });
+  const more = page.getByRole("button", { name: /more questions/ });
+  if (await more.count()) await more.click();
   const card = page.locator("li.box", { hasText: prompt }).filter({ has: page.getByRole("button", { name: /Write and check your code|Close the editor/ }) }).first();
   await card.getByRole("button", { name: /Write and check your code/ }).click();
   await card.locator(".cm-content").waitFor();

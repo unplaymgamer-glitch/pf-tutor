@@ -69,9 +69,18 @@ export function QuestionCard({ q, k, onResult }: { q: Q; k: string; onResult?: (
   );
 }
 
+const PRACTICE_SHOWN = 2;
+
 export function PracticeList({ questions, k }: { questions: Q[]; k: string }) {
+  const [all, setAll] = useState(false);
   if (!questions.length) return <p className="text-muted">Practice questions for this topic are coming soon.</p>;
-  return <ol className="grid gap-3">{questions.map((q) => <QuestionCard key={q.id} q={q} k={k} />)}</ol>;
+  const more = questions.length - PRACTICE_SHOWN;
+  return (
+    <div className="grid gap-3">
+      <ol className="grid gap-3">{(all ? questions : questions.slice(0, PRACTICE_SHOWN)).map((q) => <QuestionCard key={q.id} q={q} k={k} />)}</ol>
+      {!all && more > 0 && <button className="btn w-fit" onClick={() => setAll(true)}><T k="l.moreQs" vars={{ n: more }} /></button>}
+    </div>
+  );
 }
 
 export function MiniQuiz({ questions, k, weekTopics, nextHref }: { questions: Q[]; k: string; weekTopics?: Record<number, string[]>; nextHref?: string }) {

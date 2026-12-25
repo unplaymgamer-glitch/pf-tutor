@@ -186,3 +186,9 @@ Deployment to Vercel (needs the instructor accounts), the Lighthouse performance
 - All model answers and week 14 samples were also run once through the in-browser compiler: 148 programs, 0 differences.
 - Fixed in public/runner/clang-core.mjs: reading a file a program had written returned memory past its end, and ios::app crashed.
 - Not supported by the in-browser compiler (unchanged): seekg/tellg.
+
+## Shorter lesson pages (audit item 6): DONE
+- One worked example at a time (Basic / Intermediate / Exam-style) under Visualize / Code / Algorithm; the separate "Worked examples" section is gone, so no example is printed twice.
+- Predict, variations, mistakes, exam tips, Roman summary and the quiz start closed (contents links and #hash URLs open them). Practice shows 2 questions, then "Show N more".
+- At 390 px, all 79 lessons: tallest 8,158 px (was 21,921), most text 5,605 characters (was 17,107). Check with `node scripts/measure-lessons.mjs [url]` against a running server.
+- Not done from that item: lazy-loading below-the-fold sections.
