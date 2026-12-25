@@ -11,8 +11,8 @@ test("capture screenshots", async ({ page }) => {
       await page.goto(url, { waitUntil: "networkidle" });
       await page.screenshot({ path: `docs/screenshots/${name}-${v.n}.png`, fullPage: false });
     }
-    await page.goto("/", { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Open the CC111 tutor chat" }).click();
+    await page.goto("/week-3/for-loop", { waitUntil: "networkidle" }); // the floating tutor button is hidden on the home page
+    await page.getByRole("link", { name: "Open the CC111 tutor chat" }).click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `docs/screenshots/tutor-${v.n}.png` });
   }

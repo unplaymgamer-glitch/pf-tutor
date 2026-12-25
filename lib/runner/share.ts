@@ -8,8 +8,9 @@ const fromB64Url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").repl
 
 async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const w = stream.writable.getWriter();
-  void w.write(data as unknown as BufferSource);
-  void w.close();
+  // Damaged input makes these reject too; the read below reports the error, so swallow the duplicates.
+  w.write(data as unknown as BufferSource).catch(() => {});
+  w.close().catch(() => {});
   return new Uint8Array(await new Response(stream.readable).arrayBuffer());
 }
 

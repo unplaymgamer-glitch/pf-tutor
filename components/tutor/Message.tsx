@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { CodeBlock } from "../topic/CodeBlock";
+import { isLessonLink } from "@/lib/lesson-paths";
 
 // Renders tutor text safely: plain text, **bold**, `inline code`, fenced code blocks, headings, lists, tables and internal lesson links.
 // No HTML is ever injected, so nothing the model (or a pasted file) says can run script.
@@ -40,7 +41,8 @@ function Inline({ text }: { text: string }) {
     if (t.startsWith("**")) nodes.push(<strong key={k++}>{t.slice(2, -2)}</strong>);
     else if (t.startsWith("$")) nodes.push(<span key={k++} dir="ltr">{plainMath(t.slice(1, -1))}</span>);
     else if (t.startsWith("`")) nodes.push(<code key={k++} dir="ltr" className="rounded bg-surface2 px-1">{t.slice(1, -1)}</code>);
-    else nodes.push(<Link key={k++} href={t}>{t}</Link>);
+    else if (isLessonLink(t)) nodes.push(<Link key={k++} href={t}>{t}</Link>);
+    else nodes.push(<span key={k++} dir="ltr">{t}</span>); // a lesson name the model made up is shown as plain text, never as a broken link
     last = m.index + t.length;
   }
   if (last < text.length) nodes.push(text.slice(last));

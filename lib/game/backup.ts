@@ -15,8 +15,9 @@ export function crc32(u8: Uint8Array): string {
 
 async function pipe(data: Uint8Array, s: CompressionStream | DecompressionStream): Promise<Uint8Array> {
   const w = s.writable.getWriter();
-  void w.write(data as unknown as BufferSource);
-  void w.close();
+  // Damaged input makes these reject too; the read below reports the error, so swallow the duplicates.
+  w.write(data as unknown as BufferSource).catch(() => {});
+  w.close().catch(() => {});
   return new Uint8Array(await new Response(s.readable).arrayBuffer());
 }
 
