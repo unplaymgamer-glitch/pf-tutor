@@ -111,12 +111,66 @@ class MemFS {
   copy_in(dst, src, size) { this.mem.check(); this.hostMem.check(); new Uint8Array(this.mem.buffer, dst, size).set(new Uint8Array(this.hostMem.buffer, src, size)); }
 }
 
+/**
+ * memfs's own fd_read ignores the file size: reading a file that a program had written returned the bytes after its end.
+ * For the student's program, serve file reads here instead, from the file's real contents.
+ */
+function boundedFileReads(app, fs) {
+  const open = new Map(); // fd -> { path, pos }
+  const ex = fs.exports;
+  return {
+    path_open(...a) {
+      // memfs crashes on the append flag, so drop it and move to the end of the file ourselves.
+      const append = (a[a.length - 2] & 1) === 1;
+      if (append) a[a.length - 2] &= ~1;
+      const rc = ex.path_open(...a);
+      if (rc === ESUCCESS) {
+        app.mem.check();
+        const path = new TextDecoder().decode(app.mem.u8.slice(a[2], a[2] + a[3])).replace(/^(\.?\/)+/, "");
+        const fdOut = a[a.length - 1], fd = app.mem.read32(fdOut), f = { path, pos: 0 };
+        open.set(fd, f);
+        if (append) {
+          f.pos = fs.getFileContents(path).length;
+          app.mem.check();
+          ex.fd_seek(fd, BigInt(f.pos), 2 /* from the start */, fdOut); // fdOut doubles as scratch for the new position
+          app.mem.check();
+          app.mem.write32(fdOut, fd);
+        }
+      }
+      return rc;
+    },
+    fd_read(fd, iovs, iovsLen, nreadOut) {
+      const f = open.get(fd);
+      if (!f) return ex.fd_read(fd, iovs, iovsLen, nreadOut);
+      const data = fs.getFileContents(f.path);
+      app.mem.check();
+      let total = 0;
+      for (let i = 0; i < iovsLen; ++i) {
+        const buf = app.mem.read32(iovs + i * 8), len = app.mem.read32(iovs + i * 8 + 4);
+        const n = Math.max(0, Math.min(len, data.length - f.pos));
+        app.mem.u8.set(data.subarray(f.pos, f.pos + n), buf);
+        f.pos += n; total += n;
+      }
+      app.mem.write32(nreadOut, total);
+      return ESUCCESS;
+    },
+    fd_write(fd, iovs, iovsLen, nwrittenOut) {
+      const rc = ex.fd_write(fd, iovs, iovsLen, nwrittenOut);
+      const f = open.get(fd);
+      if (f && rc === ESUCCESS) { app.mem.check(); f.pos += app.mem.read32(nwrittenOut); }
+      return rc;
+    },
+    fd_close(fd) { open.delete(fd); return ex.fd_close(fd); },
+  };
+}
+
 class App {
-  constructor(module, memfs, argv, env = {}) {
+  constructor(module, memfs, argv, env = {}, studentProgram = false) {
     this.argv = argv;
     this.memfs = memfs;
     const wasi = bind(this, ["proc_exit", "environ_sizes_get", "environ_get", "args_sizes_get", "args_get", "random_get", "clock_time_get", "poll_oneoff"]);
     Object.assign(wasi, memfs.exports);
+    if (studentProgram) Object.assign(wasi, boundedFileReads(this, memfs));
     this.ready = WebAssembly.instantiate(module, { wasi_unstable: wasi, env }).then((inst) => {
       this.exports = inst.exports;
       this.mem = new Memory(this.exports.memory);
@@ -214,13 +268,14 @@ export class ClangRunner {
     this.opts.files = { memfs: null, sysroot: null, clang: null, lld: null };
   }
   async _exec(module, ...argv) {
+    const studentProgram = argv[0] === "main.wasm";
     // Unresolved symbols (e.g. long-double helpers pulled in by <algorithm>) are linked as imports. Programs for this
     // course never call them, so each one becomes a stub that stops the program with a clear message if it ever runs.
     const env = {};
     for (const i of WebAssembly.Module.imports(module)) {
       if (i.module === "env" && i.kind === "function") env[i.name] = () => { throw new Error(`unsupported feature in browser mode: ${i.name}`); };
     }
-    const app = new App(module, this.memfs, argv, env);
+    const app = new App(module, this.memfs, argv, env, studentProgram);
     return app.run();
   }
   /** Compile + link. Returns { ok, wasm, diagnostics } (diagnostics = compiler text for the error explainer). */

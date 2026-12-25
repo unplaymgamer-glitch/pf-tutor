@@ -178,3 +178,11 @@ Rule from the user: the earlier English / Roman Urdu / Urdu interface work stays
 
 ## Not yet done
 Deployment to Vercel (needs the instructor accounts), the Lighthouse performance target, and tests on Firefox/Safari/real phones.
+
+## Auto-graded "Write the code" questions: DONE
+- 70 of the 77 write questions are graded in the browser (136 test cases). Seven stay "Show answer" only (own name, sample errors, prototype only, graphics): lib/grading/ungraded.ts.
+- Tasks and test cases: lib/grading/tasks.ts. After editing them run `CC111_GXX=... npx tsx scripts/verify-tasks.mts` (model answer passes, empty starter fails).
+- tests/grading-basic.test.ts runs every model answer through the Basic-mode interpreter; a task it gets wrong must be marked `full: true`.
+- All model answers and week 14 samples were also run once through the in-browser compiler: 148 programs, 0 differences.
+- Fixed in public/runner/clang-core.mjs: reading a file a program had written returned memory past its end, and ios::app crashed.
+- Not supported by the in-browser compiler (unchanged): seekg/tellg.

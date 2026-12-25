@@ -1,7 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BasicRunner, FullRunner, Outcome, RUN_TIMEOUT_MS, fullSupported, isCached, totalDownloadMB } from "@/lib/runner/client";
+import { BasicRunner, Outcome, RUN_TIMEOUT_MS, sharedFullRunner as PERMANENT_RUNNER, fullSupported, isCached, totalDownloadMB } from "@/lib/runner/client";
 import { Explained, explainCompilerOutput, explainRuntime } from "@/lib/runner/explain";
 import { unsupportedInBasicMode } from "@/lib/runner/features";
 import { decodeSnippet, encodeSnippet } from "@/lib/runner/share";
@@ -17,7 +17,6 @@ const CodeEditor = dynamic(() => import("./CodeEditor"), { ssr: false, loading: 
 
 type Line = { fd: number; text: string };
 type Status = { kind: "idle" } | { kind: "busy"; phase: string } | { kind: "done"; outcome: Outcome; mode: "full" | "basic" };
-const PERMANENT_RUNNER = new FullRunner(); // one compiler per tab, shared between runs
 
 export function Playground({ initialCode, initialStdin }: { initialCode?: string; initialStdin?: string }) {
   const { settings } = useSettings();

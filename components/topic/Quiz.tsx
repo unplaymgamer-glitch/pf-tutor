@@ -4,6 +4,12 @@ import type { Topic } from "@/lib/content-schema";
 import { useProgress } from "../useProgress";
 import { trackQuiz } from "../track";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import { UNGRADED } from "@/lib/grading/ungraded";
+import { T } from "../I18n";
+
+// Editor, compiler and test cases are only downloaded when a student opens them.
+const CodeTask = dynamic(() => import("./CodeTask"), { ssr: false, loading: () => <p className="text-muted">…</p> });
 
 type Q = Topic["practice"][number];
 const diffLabel = { easy: "Easy", medium: "Medium", hard: "Hard" } as const;
@@ -13,9 +19,11 @@ export function QuestionCard({ q, k, onResult }: { q: Q; k: string; onResult?: (
   const [picked, setPicked] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [showAns, setShowAns] = useState(false);
+  const [writing, setWriting] = useState(false);
   const isMcq = q.type === "mcq" && q.options?.length;
   const hidden = q.answer === ""; // exam mode: the server removed the solution
   const correct = picked !== null && picked === q.answer;
+  const gradable = q.type === "write" && !hidden && !UNGRADED.has(`${k}#${q.id}`);
 
   const choose = (o: string) => {
     if (picked !== null || hidden) return;
@@ -49,6 +57,12 @@ export function QuestionCard({ q, k, onResult }: { q: Q; k: string; onResult?: (
         <button className="btn" onClick={() => setShowHint((v) => !v)} aria-expanded={showHint}>Hint</button>
         {!isMcq && !hidden && <button className="btn" onClick={() => setShowAns((v) => !v)} aria-expanded={showAns}>Show answer</button>}
       </div>
+      {gradable && (
+        <div className="mt-2 grid gap-2">
+          <button className="btn w-fit" onClick={() => setWriting((v) => !v)} aria-expanded={writing}><T k={writing ? "cg.close" : "cg.open"} /></button>
+          {writing && <CodeTask taskKey={`${k}#${q.id}`} onPass={() => { dispatch({ type: "answer", key: k, qid: q.id, correct: true, qtype: q.type }); onResult?.(true); }} />}
+        </div>
+      )}
       {showHint && <p className="mt-2 text-muted">Hint: {q.hint}</p>}
       {showAns && (<div className="mt-2"><pre tabIndex={0} className="code" dir="ltr">{q.answer}</pre><p>{q.explanation}</p></div>)}
     </li>

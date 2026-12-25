@@ -138,6 +138,9 @@ export class FullRunner {
   }
 }
 
+/** One compiler per tab, shared by the Playground and the question grader. */
+export const sharedFullRunner = new FullRunner();
+
 export class BasicRunner {
   async run(source: string, stdin: string, h: Handlers): Promise<Outcome> {
     const w = new Worker(new URL("./basic.worker.ts", import.meta.url));
