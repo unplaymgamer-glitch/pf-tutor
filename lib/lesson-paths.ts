@@ -81,3 +81,6 @@ export const LESSON_PATHS: ReadonlySet<string> = new Set([
   "/week-16/program-structure",
 ]);
 export const isLessonLink = (p: string) => LESSON_PATHS.has(p) || /^\/week-([1-9]|1[0-6])$/.test(p);
+
+/** The tutor opens out-of-course answers with this sentence; lesson buttons would point at an unrelated lesson there. */
+export const isOutOfScope = (answer: string) => /^\W{0,6}This is beyond CC111/i.test(answer);

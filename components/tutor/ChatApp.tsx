@@ -9,6 +9,7 @@ import { detectLangRequest } from "@/lib/tutor/lang";
 import { useSettings } from "../SettingsProvider";
 import { useSiteState } from "../SiteState";
 import { Message } from "./Message";
+import { isOutOfScope } from "@/lib/lesson-paths";
 import { listen, speak, speechInputSupported, speechOutputSupported, stopSpeaking } from "./voice";
 
 export type ModuleNav = { id: number; title: string; icon: string; hue: number; lessons: { key: string; title: string; week: number; href: string }[] };
@@ -332,7 +333,7 @@ export default function ChatApp({ initial, modules, embedded = false }: { initia
                   <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
                     <span className="me-1"><Txt>{m.meta?.source === "claude" ? tx("c.srcClaude", { m: m.meta.model ?? "" }) : m.meta?.source === "instructor" ? tx("c.srcInstructor") : tx("c.srcLessons")}</Txt></span>
                     <button className="btn btn-sm" onClick={() => void copy(m.text)}><Txt>{tx("c.copy")}</Txt></button>
-                    {m.meta?.lessonKey && m.meta.source === "claude" && /^\d{1,2}\/[a-z0-9-]+$/.test(m.meta.lessonKey) && (
+                    {m.meta?.lessonKey && m.meta.source === "claude" && !isOutOfScope(m.text) && /^\d{1,2}\/[a-z0-9-]+$/.test(m.meta.lessonKey) && (
                       <>
                         <Link className="btn btn-sm inline-flex items-center no-underline" href={`/week-${m.meta.lessonKey}`}><Txt>{tx("c.openLesson")}</Txt></Link>
                         <Link className="btn btn-sm inline-flex items-center no-underline" href={`/week-${m.meta.lessonKey}#learn`}><Txt>{tx("c.openAnim")}</Txt></Link>

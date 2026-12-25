@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LESSON_PATHS, isLessonLink } from "@/lib/lesson-paths";
+import { LESSON_PATHS, isLessonLink, isOutOfScope } from "@/lib/lesson-paths";
 
 describe("lesson paths used to validate chat links", () => {
   it("match the lesson files exactly", () => {
@@ -13,5 +13,10 @@ describe("lesson paths used to validate chat links", () => {
     expect(isLessonLink("/week-12")).toBe(true);
     expect(isLessonLink("/week-12/structures-introduction")).toBe(false);
     expect(isLessonLink("/week-17")).toBe(false);
+  });
+  it("spots out-of-course answers, so no unrelated lesson buttons are shown", () => {
+    expect(isOutOfScope("This is beyond CC111. A tree is...")).toBe(true);
+    expect(isOutOfScope("**This is beyond CC111.** ...")).toBe(true);
+    expect(isOutOfScope("A nested loop is a loop inside a loop.")).toBe(false);
   });
 });
