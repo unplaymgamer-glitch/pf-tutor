@@ -33,12 +33,18 @@ export function plainMath(m: string): string {
 
 function Inline({ text }: { text: string }) {
   const nodes: React.ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\$[^$\n]{1,60}\$|\/week-\d{1,2}(?:\/[a-z0-9-]+)?)/g;
+  const re = /(\[[^\]\n]{1,120}\]\([^)\s]{1,200}\)|\*\*[^*]+\*\*|`[^`]+`|\$[^$\n]{1,60}\$|\/week-\d{1,2}(?:\/[a-z0-9-]+)?)/g;
   let last = 0, m: RegExpExecArray | null, k = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) nodes.push(text.slice(last, m.index));
     const t = m[0];
-    if (t.startsWith("**")) nodes.push(<strong key={k++}>{t.slice(2, -2)}</strong>);
+    if (t.startsWith("[")) {
+      // Markdown link: only a real lesson becomes clickable; anything else keeps just its words.
+      const cut = t.lastIndexOf("](");
+      const label = t.slice(1, cut).replace(/\*\*|`/g, ""), href = t.slice(cut + 2, -1);
+      nodes.push(isLessonLink(href) ? <Link key={k++} href={href}>{label}</Link> : <span key={k++}>{label}</span>);
+    }
+    else if (t.startsWith("**")) nodes.push(<strong key={k++}>{t.slice(2, -2)}</strong>);
     else if (t.startsWith("$")) nodes.push(<span key={k++} dir="ltr">{plainMath(t.slice(1, -1))}</span>);
     else if (t.startsWith("`")) nodes.push(<code key={k++} dir="ltr" className="rounded bg-surface2 px-1">{t.slice(1, -1)}</code>);
     else if (isLessonLink(t)) nodes.push(<Link key={k++} href={t}>{t}</Link>);

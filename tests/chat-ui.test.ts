@@ -67,7 +67,9 @@ describe("Urdu script is detected per paragraph", () => {
   });
 });
 
-import { plainMath } from "@/components/tutor/Message";
+import { plainMath, Message } from "@/components/tutor/Message";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 describe("chat rendering never shows raw rules or maths", () => {
   it("turns --- into a rule block and keeps list dashes as lists", () => {
     expect(parseBlocks("Intro\n\n---\n\n- a\n- b").map((b) => b.k)).toEqual(["p", "hr", "ul"]);
@@ -77,5 +79,12 @@ describe("chat rendering never shows raw rules or maths", () => {
     expect(plainMath("n \\times m")).toBe("n × m");
     expect(plainMath("O(n \\cdot \\log n)")).toBe("O(n · log n)");
     expect(plainMath("0")).toBe("0");
+  });
+  it("renders Markdown links as links only for real lessons, never as raw syntax", () => {
+    const html = renderToStaticMarkup(createElement(Message, { text: "See [/week-5/nested-loops](/week-5/nested-loops) and [this page](https://example.com/x)." }));
+    expect(html).toContain('href="/week-5/nested-loops"');
+    expect(html).toContain("this page");
+    expect(html).not.toContain("](");
+    expect(html).not.toContain("example.com");
   });
 });
